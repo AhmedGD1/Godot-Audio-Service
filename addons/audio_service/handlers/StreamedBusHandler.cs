@@ -9,14 +9,16 @@ public partial class StreamedBusHandler
     private const float MUTE = -80f;
     private const float NORMAL = 0f;
 
+    private static readonly NodePath PropertyVolumeDb = "volume_db";
+
     private readonly Node owner;
 
     private readonly AudioStreamPlayer channelA;
     private readonly AudioStreamPlayer channelB;
 
-    private AudioStreamPlayer activeChannel;
     private Tween tween;
 
+    private AudioStreamPlayer activeChannel;
     private CancellationTokenSource playCts;
 
     public StreamedBusHandler(Node owner, StringName busName)
@@ -30,24 +32,25 @@ public partial class StreamedBusHandler
         owner.AddChild(channelB);
     }
 
-    public virtual void PlayStream(AudioStream stream, double fadeDuration = 1f)
+    public virtual void PlayStream(AudioStream stream, double fadeDuration = 1f, float fromPosition = 0)
     {
+        SetStreamPaused(false);
         CancelCurrent();
 
         var targetChannel = (activeChannel == channelA) ? channelB : channelA;
         var outgoingChannel = activeChannel;
 
         targetChannel.Stream = stream;
-        targetChannel.Play();
+        targetChannel.Play(fromPosition);
 
         activeChannel = targetChannel;
 
         tween = RecreateTween().SetParallel();
-        tween.TweenProperty(targetChannel, "volume_db", NORMAL, fadeDuration).From(MUTE);
+        tween.TweenProperty(targetChannel, PropertyVolumeDb, NORMAL, fadeDuration).From(MUTE);
 
         if (outgoingChannel != null && outgoingChannel.Playing)
         {
-            tween.TweenProperty(outgoingChannel, "volume_db", MUTE, fadeDuration).From(NORMAL);
+            tween.TweenProperty(outgoingChannel, PropertyVolumeDb, MUTE, fadeDuration).From(NORMAL);
             tween.Chain().TweenCallback(Callable.From(outgoingChannel.Stop));
         }
     }
@@ -59,7 +62,7 @@ public partial class StreamedBusHandler
         var token = playCts.Token;
         var player = activeChannel;
 
-        if (player == null || !player.Playing)
+        if (player is null || !player.Playing)
             return false;
 
         var finishedTask = AwaitFinished(player);
@@ -74,12 +77,18 @@ public partial class StreamedBusHandler
     {
         CancelCurrent();
 
-        if (activeChannel == null)
+        if (activeChannel is null)
             return;
 
         tween = RecreateTween();
-        tween.TweenProperty(activeChannel, "volume_db", MUTE, fadeDuration).From(NORMAL);
+        tween.TweenProperty(activeChannel, PropertyVolumeDb, MUTE, fadeDuration).From(NORMAL);
         tween.TweenCallback(Callable.From(activeChannel.Stop));
+    }
+
+    public virtual void SetStreamPaused(bool paused)
+    {
+        if (activeChannel != null)
+            activeChannel.StreamPaused = paused;
     }
 
     private async Task AwaitFinished(AudioStreamPlayer player)

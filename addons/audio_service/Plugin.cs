@@ -9,13 +9,13 @@ public partial class Plugin : EditorPlugin
     private const string AUTOLOAD_NAME = "AudioHost";
     private const string AUTOLOAD_PATH = "res://addons/audio_service/core/AudioHost.cs";
     
-	public override void _EnterTree()
+	public override void _EnablePlugin()
 	{
 	    AddAutoloadSingleton(AUTOLOAD_NAME, AUTOLOAD_PATH);
         GD.Print("[AudioService] Plugin activated. AutoLoad 'AudioHost' registered.");
 	}
 
-	public override void _ExitTree()
+	public override void _DisablePlugin()
     {
         RemoveAutoloadSingleton(AUTOLOAD_NAME);
         GD.Print("[AudioService] Plugin deactivated. AutoLoad 'AudioHost' removed.");
