@@ -7,13 +7,12 @@ Audio Service is built as a small set of overridable pieces rather than a closed
 | Seam | Override | Use for |
 |---|---|---|
 | Randomness | `SeedRng(ulong)` | Deterministic pitch variance (tests, replays) |
-| Eviction | `protected virtual Release<TNode>` | Change what happens to a finished player |
-| Reuse | `protected virtual Acquire<TNode>` | Change how a player is pulled from the pool |
-| Playback | `virtual Play` / `Play2D` / `Play3D` / `PlayStream` / `StopStream` | Intercept or wrap playback entirely |
+| Playback | `virtual Play` / `Play2D` / `Play3D` / `PlayStream` / `PlayStreamAsync` / `StopStream` / `SetStreamPaused` | Intercept or wrap playback entirely |
 | Node type | `IAudioPlayerAdapter<TNode>` | Pool a node type Audio Service doesn't ship support for |
-| Registration | `RegisterPooledBus<T>` / `RegisterStreamedBus<T>` | Wire your subclass into `AudioHost` |
+| Registration | `RegisterPooledBus(handler)` / `RegisterStreamedBus(handler)` | Wire your subclass into `AudioHost` |
+| High-level API | C# extension methods on `AudioHost` | Add project-specific shortcuts |
 
-None of these require modifying the library itself — every one is a subclass, an interface implementation, or a registration call from your own code.
+None of these require modifying the library itself — every one is a subclass, an interface implementation, a registration call, or an extension method from your own code.
 
 ## Your own high-level API
 
@@ -27,59 +26,22 @@ public static class MyAudioExtensions
 }
 ```
 
+Register the bus those extensions target yourself; no buses are registered automatically.
+
 ## Deterministic randomness
 
 The smallest override: no subclassing at all.
 
 ```csharp
-AudioHost.Instance.GetPooledBus("SFX")?.SeedRng(seed: 12345);
+AudioHost.Instance.RegisterPooledBus(AudioHost.SfxBus);
+AudioHost.Instance.GetPooledBus(AudioHost.SfxBus)?.SeedRng(seed: 12345);
 ```
 
 Every `PooledBusHandler` owns its own `RandomNumberGenerator`, used for `AudioOptions.PitchVariance`. Reseeding it makes pitch-variance rolls reproducible — useful for automated tests or deterministic replays where audio randomness shouldn't drift the outcome.
 
-## Changing eviction policy
-
-Override `Release` alone to change what happens when a player finishes, without touching acquisition or playback.
-
-```csharp
-public partial class NoReusePooledBusHandler : PooledBusHandler
-{
-    public NoReusePooledBusHandler(Node owner, StringName busName, int capacity)
-        : base(owner, busName, capacity) { }
-
-    protected override void Release<TNode>(Stack<TNode> pool, TNode player)
-    {
-        player.QueueFree(); // never return to the pool
-    }
-}
-```
-
-Register it in place of the default handler:
-
-```csharp
-var handler = new NoReusePooledBusHandler(AudioHost.Instance, "RareEvents", capacity: 4);
-AudioHost.Instance.RegisterPooledBus("RareEvents", handler);
-```
-
-Other things you might do here: priority-based culling instead of a hard capacity cutoff, or logging when a player is evicted.
-
-## Changing reuse logic
-
-Override `Acquire` to change how a player is pulled from the pool — e.g. skip players below some internal readiness check, or prefer the most-recently-used player instead of a stack's natural LIFO order.
-
-```csharp
-protected override TNode Acquire<TNode>(Stack<TNode> pool)
-{
-    // custom selection logic, then fall back to the default:
-    return base.Acquire(pool);
-}
-```
-
-`Acquire` and `Release` are independent — override one without the other.
-
 ## Intercepting playback
 
-Override `Play`/`Play2D`/`Play3D` (pooled) or `PlayStream`/`StopStream` (streamed) to wrap or gate playback entirely. This is the seam to reach for when the decision has to happen *before* a player is even acquired, or when you need to run logic around the whole call.
+Override `Play`/`Play2D`/`Play3D` (pooled) or `PlayStream`/`PlayStreamAsync`/`StopStream`/`SetStreamPaused` (streamed) to wrap or gate playback entirely. This is the seam to reach for when the decision has to happen *before* a player is even acquired, or when you need to run logic around the whole call.
 
 **Example — log every SFX play:**
 
@@ -106,28 +68,35 @@ The deepest seam: teach the pooling system about a node type it doesn't ship sup
 ```csharp
 public readonly struct MyCustomPlayerAdapter : IAudioPlayerAdapter<MyCustomPlayer>
 {
-    public void SetStream(MyCustomPlayer node, AudioStream stream) => node.Stream = stream;
-    public void SetBus(MyCustomPlayer node, StringName bus) => node.Bus = bus;
-    public void SetVolumeDb(MyCustomPlayer node, float volumeDb) => node.VolumeDb = volumeDb;
-    public void SetPitchScale(MyCustomPlayer node, float pitch) => node.PitchScale = pitch;
-    public void Play(MyCustomPlayer node) => node.Play();
+    public void Play(MyCustomPlayer node, AudioStream stream, StringName bus, float volumeDb, float pitchScale)
+    {
+        node.Stream = stream;
+        node.Bus = bus;
+        node.VolumeDb = volumeDb;
+        node.PitchScale = pitchScale;
+        node.Play();
+    }
+
+    public bool IsPlaying(MyCustomPlayer node) => node.Playing;
 }
 ```
 
-From a subclassed `PooledBusHandler`, add your own `Stack<MyCustomPlayer>` pool field and a `PlayCustom()` method that calls `Commit(myPool, stream, options, new MyCustomPlayerAdapter())` — this reuses all the existing pooling, capacity, and pitch-variance logic without duplicating any of it.
+From a subclassed `PooledBusHandler`, call `CreatePool<MyCustomPlayer, MyCustomPlayerAdapter>()` and expose a method that plays through it with `Commit(pool, stream, options)` — this reuses all the existing pooling, capacity, and pitch-variance logic without duplicating any of it.
 
-Implement adapters as `readonly struct`, not `class` — this lets the JIT devirtualize the interface calls in `Commit`'s generic method instead of going through interface dispatch.
+Pooled nodes are returned to the pool when they emit a signal named `finished`, so a custom node type must expose one (the built-in `AudioStreamPlayer` types all do); otherwise an error is logged and finished players aren't moved to the idle pool automatically.
+
+Implement adapters as `readonly struct`, not `class` — this lets the JIT devirtualize the interface calls in the generic pooling code instead of going through interface dispatch.
 
 ## Registering a subclassed handler
 
-However you've extended `PooledBusHandler` or `StreamedBusHandler`, wire it into `AudioHost` with the generic registration overloads:
+However you've extended `PooledBusHandler` or `StreamedBusHandler`, wire it into `AudioHost` with the handler registration overloads. Nothing is registered automatically, so your handler is the only one for that bus unless you register another:
 
 ```csharp
 var handler = new LoggingPooledBusHandler(AudioHost.Instance, "SFX", capacity: 16);
-AudioHost.Instance.RegisterPooledBus("SFX", handler);
+AudioHost.Instance.RegisterPooledBus(handler);
 
 // later, fetch it back fully typed — no casting required:
 var typed = AudioHost.Instance.GetPooledBus<LoggingPooledBusHandler>("SFX");
 ```
 
-This works for both replacing a built-in bus (`"SFX"`, `"Music"`) and for a bus name you've defined yourself.
+The handler is registered under its own `BusName` when that bus exists in the layout; passing a handler for a bus that already has one replaces the registry entry.

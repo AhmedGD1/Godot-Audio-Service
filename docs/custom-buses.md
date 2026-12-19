@@ -1,10 +1,10 @@
 # Custom Buses
 
-You aren't limited to the built-in `SFX` and `Music` buses. Register any bus your project's Audio Bus Layout defines.
+Every bus is opt-in. Nothing is registered automatically, so you can register only the buses your project needs, including the conventional `SFX` and `Music` buses if you use the helper extensions.
 
 ## Prerequisite
 
-The bus name must already exist in **Project → Audio Bus Layout** before you register it. If it doesn't, registration is skipped and a warning is logged to the console — Audio Service never creates buses in the layout for you, it only attaches behavior to buses that already exist.
+The bus name must already exist in **Project → Audio Bus Layout** before you register it. If it doesn't, registration logs a warning and the bus isn't registered — Audio Service never creates buses in the layout for you, it only attaches behavior to buses that already exist.
 
 ## Pooled custom bus
 
@@ -17,17 +17,29 @@ var uiBus = AudioHost.Instance.GetPooledBus("UI");
 uiBus?.Play(UiClickSound, new AudioOptions(VolumeDb: -3f));
 ```
 
-`capacity` caps how many idle players are kept around per node type (1D/2D/3D each have their own pool). Once a bus's pool is full, additional finished players are freed instead of recycled.
+Registering by name creates a default `PooledBusHandler` and does nothing if that bus is already registered. To register the conventional shortcut bus used by `PlaySfx*`:
+
+```csharp
+AudioHost.Instance.RegisterPooledBus(AudioHost.SfxBus); // "SFX"
+```
+
+`capacity` (must be at least 1) caps how many idle players are kept around per node type (1D/2D/3D each have their own pool). Once a bus's pool is full, additional finished players are freed instead of recycled. Note this only caps *idle* players, not how many sounds can play at once.
 
 ## Streamed custom bus
 
-Use `Streamed` mode for anything long-running and singular: ambience, voice-over, a second music layer.
+Use `Streamed` mode for anything long-running and singular: music, ambience, voice-over, a second music layer.
 
 ```csharp
 AudioHost.Instance.RegisterStreamedBus("Ambience");
 
 AudioHost.Instance.PlayStream("Ambience", AmbienceLoop, fadeDuration: 4f);
 AudioHost.Instance.StopStream("Ambience", fadeDuration: 2f);
+```
+
+Registering by name creates a default `StreamedBusHandler` and does nothing if that bus is already registered. To register the conventional shortcut bus used by `PlayMusic*`/`StopMusic`:
+
+```csharp
+AudioHost.Instance.RegisterStreamedBus(AudioHost.MusicBus); // "Music"
 ```
 
 `PlayMusic`/`StopMusic` are just `PlayStream`/`StopStream` pinned to `"Music"` — the underlying mechanism (two alternating channels, automatic crossfade) is identical for any streamed bus.
@@ -42,7 +54,7 @@ AudioHost.Instance.StopStream("Ambience", fadeDuration: 2f);
 
 ## Re-registering a bus
 
-Calling `RegisterPooledBus`/`RegisterStreamedBus` again with a name that's already registered overwrites the existing handler. This isn't guarded against — avoid doing it accidentally (e.g. from a script that re-runs `_Ready()` more than once), since players parented under the previous handler aren't cleaned up automatically.
+The name-based overloads (`RegisterPooledBus(busName, ...)` / `RegisterStreamedBus(busName)`) are intentionally idempotent: if a bus is already registered, the call does nothing. To replace a bus with a different handler, pass a handler instance to `RegisterPooledBus(PooledBusHandler)` / `RegisterStreamedBus(StreamedBusHandler)`; it's stored under the handler's `BusName` (provided that bus exists in the layout), replacing any previous handler for that name.
 
 ## Next steps
 

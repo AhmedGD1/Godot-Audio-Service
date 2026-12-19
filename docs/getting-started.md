@@ -4,9 +4,20 @@
 
 1. Copy `addons/audio_service` into your project's `addons/` folder.
 2. Enable **Audio Service** under **Project → Project Settings → Plugins**.
-3. Make sure the bus names you intend to use (`SFX`, `Music`, or any custom ones) exist in **Project → Audio Bus Layout**.
+3. Make sure the bus names you intend to use (for example `SFX`, `Music`, or any custom ones) exist in **Project → Audio Bus Layout**.
 
 The plugin registers an `AudioHost` autoload for you — no manual autoload setup needed. Access it anywhere via `AudioHost.Instance`.
+
+## Register your buses
+
+No buses are registered automatically. Register the ones you want, usually once in an early startup script:
+
+```csharp
+AudioHost.Instance.RegisterPooledBus("SFX");
+AudioHost.Instance.RegisterStreamedBus("Music");
+```
+
+The bus names must already exist in your project's **Audio Bus Layout**, or registration logs a console warning and the bus isn't added. Audio Service never creates buses in the layout for you.
 
 ## Your first sound
 
@@ -15,6 +26,8 @@ AudioHost.Instance.PlaySfx(ClickSound);
 ```
 
 That's it. `ClickSound` is any `AudioStream` (a `.wav`, `.ogg`, or `.mp3` resource). Behind the scenes, `AudioHost` pulls a player out of a pool, plays your sound, and returns the player to the pool automatically when it finishes — no node bookkeeping required on your part.
+
+`PlaySfx*` targets the pooled bus named by `AudioHost.SfxBus` (`"SFX"`), so register `"SFX"` as pooled (or register a custom pooled handler for it) before using these shortcuts.
 
 ## Positional sound
 
@@ -34,17 +47,12 @@ AudioHost.Instance.StopMusic(fadeDuration: 3f);
 
 Calling `PlayMusic` again while something is already playing crossfades automatically — the old track fades out while the new one fades in. You never have to track what's currently playing yourself.
 
-## What's registered by default
+`PlayMusic*`/`StopMusic` target the streamed bus named by `AudioHost.MusicBus` (`"Music"`), so register `"Music"` as streamed (or register a custom streamed handler for it) first.
 
-| Bus     | Mode     | Meaning |
-|---------|----------|---------|
-| `SFX`   | Pooled   | Fire-and-forget one-shots, players are recycled |
-| `Music` | Streamed | Long-running tracks, crossfaded via two alternating channels |
-
-Both buses must exist in your project's **Audio Bus Layout** or registration silently fails with a console warning — Audio Service never creates buses in the layout for you.
+`AudioHost` runs with `ProcessMode.Always`, so playback and fades keep running while the scene tree is paused.
 
 ## Next steps
 
 - [API Reference](api-reference.md) — every public method on `AudioHost`, the handlers, and `AudioOptions`.
-- [Custom Buses](custom-buses.md) — registering your own buses beyond `SFX`/`Music`.
-- [Extending](extending.md) — subclassing handlers, custom eviction, custom node types.
+- [Custom Buses](custom-buses.md) — registering and using your own buses beyond `SFX`/`Music`.
+- [Extending](extending.md) — subclassing handlers, custom node types, and custom extension methods.
