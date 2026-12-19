@@ -58,7 +58,7 @@ AudioHost.Instance.PlayMusic(GameplayTheme, fadeDuration: 1.5f);
 AudioHost.Instance.StopMusic(fadeDuration: 3f);
 ```
 
-The built-in extension methods target two conventional bus names:
+The built-in extension members target two conventional bus names:
 
 | Bus     | Mode     | Meaning |
 |---------|----------|---------|
@@ -92,7 +92,7 @@ Audio Service is deliberately built as a small set of overridable pieces rather 
 - **Subclass the bus handlers.** `PooledBusHandler` and `StreamedBusHandler` are unsealed with `virtual` entry points (`Play` / `Play2D` / `Play3D` / `PlayStream` / `PlayStreamAsync` / `StopStream` / `SetStreamPaused`), so you can override playback behavior wholesale — e.g. add a concurrency cap, layer in analytics, or change how a bus responds to `Play`.
 - **Register your own handler instance.** `AudioHost.RegisterPooledBus(handler)` and `RegisterStreamedBus(handler)` accept a handler instance you construct yourself (replacing any handler already registered for that bus), and the matching generic `GetPooledBus<T>` / `GetStreamedBus<T>` return it back fully typed — no casting required.
 - **Add new player types.** Pooling logic is written once, generically, against `IAudioPlayerAdapter<TNode>` — implement that interface for a new node type and the same pooling pipeline (via `CreatePool` and `Commit`) can pool it. `Player1DAdapter`, `Player2DAdapter`, and `Player3DAdapter` are the three adapters shipped out of the box.
-- **Add your own high-level API.** `PlaySfx`, `PlaySfx2D`, `PlaySfx3D`, `PlayMusic`, and `StopMusic` are plain C# extension methods on `AudioHost` in `AudioServiceExtensions.cs` — not special-cased members. Add your own extension methods the same way (e.g. `PlayVoiceLine`, `DuckMusic`) instead of modifying `AudioHost` itself.
+- **Add your own high-level API.** `PlaySfx`, `PlaySfx2D`, `PlaySfx3D`, `PlayMusic`, and `StopMusic` are declared as C# 14 extension members on `AudioHost` in `AudioServiceExtensions.cs` (inside an `extension(AudioHost host)` block) — not special-cased members. Add your own the same way (e.g. `PlayVoiceLine`, `DuckMusic`) instead of modifying `AudioHost` itself.
 - **Control randomness.** Each `PooledBusHandler` takes an optional `RandomNumberGenerator` at construction (or reseed later via `SeedRng(ulong)`), so pitch-variance rolls can be made deterministic — useful for replays or tests.
 - **Bus volume/mute helpers.** `SetBusVolume`, `GetBusVolume`, and `SetBusMute` on `AudioHost` work off linear volume (0–1, clamped) and wrap Godot's `AudioServer` for you, but you can always drop to `AudioServer` directly for anything more advanced.
 

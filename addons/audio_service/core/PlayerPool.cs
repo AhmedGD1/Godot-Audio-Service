@@ -8,24 +8,14 @@ namespace AudioService.Handlers;
 /// Reuses player nodes of one type. <c>capacity</c> caps how many idle players are kept for reuse;
 /// it does not limit how many play at once.
 /// </summary>
-public sealed class PlayerPool<TNode, TAdapter>
+public sealed class PlayerPool<TNode, TAdapter>(Node container, StringName busName, int capacity)
     where TNode : Node, new()
     where TAdapter : struct, IAudioPlayerAdapter<TNode>
 {
-    private readonly Node container;
-    private readonly StringName busName;
-    private readonly int capacity;
     private readonly TAdapter adapter = new();
 
     private readonly Stack<TNode> idle = new();
     private readonly List<TNode> active = [];
-
-    public PlayerPool(Node container, StringName busName, int capacity)
-    {
-        this.container = container;
-        this.busName = busName;
-        this.capacity = capacity;
-    }
 
     public TNode Play(AudioStream stream, float volumeDb, float pitchScale)
     {
@@ -45,8 +35,6 @@ public sealed class PlayerPool<TNode, TAdapter>
             return pooled;
         }
 
-        // Nothing idle: take back a player that was stopped by hand or never finished (Stop() doesn't
-        // emit `finished`). It is still tracked in `active`, so it is returned as-is.
         for (int i = active.Count - 1; i >= 0; i--)
         {
             var candidate = active[i];
@@ -64,8 +52,6 @@ public sealed class PlayerPool<TNode, TAdapter>
 
     private void Release(TNode player)
     {
-        // Ignore stale signals: the node was reclaimed and is playing something new (it will be
-        // released by its own `finished`), or it was already released.
         if (adapter.IsPlaying(player) || !active.Remove(player))
             return;
 
@@ -85,3 +71,4 @@ public sealed class PlayerPool<TNode, TAdapter>
         return player;
     }
 }
+

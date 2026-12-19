@@ -10,19 +10,22 @@ Audio Service is built as a small set of overridable pieces rather than a closed
 | Playback | `virtual Play` / `Play2D` / `Play3D` / `PlayStream` / `PlayStreamAsync` / `StopStream` / `SetStreamPaused` | Intercept or wrap playback entirely |
 | Node type | `IAudioPlayerAdapter<TNode>` | Pool a node type Audio Service doesn't ship support for |
 | Registration | `RegisterPooledBus(handler)` / `RegisterStreamedBus(handler)` | Wire your subclass into `AudioHost` |
-| High-level API | C# extension methods on `AudioHost` | Add project-specific shortcuts |
+| High-level API | C# 14 extension blocks on `AudioHost` | Add project-specific shortcuts |
 
 None of these require modifying the library itself — every one is a subclass, an interface implementation, a registration call, or an extension method from your own code.
 
 ## Your own high-level API
 
-`PlaySfx`, `PlaySfx2D`, `PlaySfx3D`, `PlayMusic`, and `StopMusic` are plain C# extension methods on `AudioHost`, not special-cased members. Add your own the same way instead of modifying `AudioHost` itself:
+`PlaySfx`, `PlaySfx2D`, `PlaySfx3D`, `PlayMusic`, and `StopMusic` are C# 14 extension members declared on `AudioHost`, not special-cased members. Add your own in an `extension(AudioHost host)` block the same way instead of modifying `AudioHost` itself:
 
 ```csharp
 public static class MyAudioExtensions
 {
-    public static void PlayVoiceLine(this AudioHost host, AudioStream stream)
-        => host.GetPooledBus("VoiceOver")?.Play(stream, new AudioOptions(VolumeDb: -2f));
+    extension(AudioHost host)
+    {
+        public void PlayVoiceLine(AudioStream stream)
+            => host.GetPooledBus("VoiceOver")?.Play(stream, new AudioOptions(VolumeDb: -2f));
+    }
 }
 ```
 

@@ -55,4 +55,4 @@ Calling `PlayMusic` again while something is already playing crossfades automati
 
 - [API Reference](api-reference.md) — every public method on `AudioHost`, the handlers, and `AudioOptions`.
 - [Custom Buses](custom-buses.md) — registering and using your own buses beyond `SFX`/`Music`.
-- [Extending](extending.md) — subclassing handlers, custom node types, and custom extension methods.
+- [Extending](extending.md) — subclassing handlers, custom node types, and custom extension blocks.
