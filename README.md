@@ -97,17 +97,17 @@ Audio Service is deliberately built as a small set of overridable pieces rather 
 - **Bus volume/mute helpers.** `SetBusVolume`, `GetBusVolume`, and `SetBusMute` on `AudioHost` work off linear volume (0–1, clamped) and wrap Godot's `AudioServer` for you, but you can always drop to `AudioServer` directly for anything more advanced.
 
 ```csharp
-// Example: a pooled bus that never exceeds N concurrent players of the *same* stream
-public class LimitedPooledBusHandler : PooledBusHandler
+// Example: a custom pooled handler subclass registered with the handler-instance overload
+public class CustomPooledBusHandler : PooledBusHandler
 {
-    public LimitedPooledBusHandler(Node owner, StringName busName, int capacity, RandomNumberGenerator rng = null)
+    public CustomPooledBusHandler(Node owner, StringName busName, int capacity, RandomNumberGenerator rng = null)
         : base(owner, busName, capacity, rng) { }
 
-    // override Play here to add the limiting behavior
+    // override Play / Play2D / Play3D here to customize playback behavior
 }
 
-AudioHost.Instance.RegisterPooledBus(new LimitedPooledBusHandler(AudioHost.Instance, "SFX", capacity: 16));
-var handler = AudioHost.Instance.GetPooledBus<LimitedPooledBusHandler>("SFX"); // typed, no cast
+AudioHost.Instance.RegisterPooledBus(new CustomPooledBusHandler(AudioHost.Instance, "SFX", capacity: 16));
+var handler = AudioHost.Instance.GetPooledBus<CustomPooledBusHandler>("SFX"); // typed, no cast
 ```
 
 `AudioHost` runs with `ProcessMode.Always`, so playback and fades keep running while the scene tree is paused.

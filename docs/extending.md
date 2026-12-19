@@ -83,7 +83,7 @@ public readonly struct MyCustomPlayerAdapter : IAudioPlayerAdapter<MyCustomPlaye
 
 From a subclassed `PooledBusHandler`, call `CreatePool<MyCustomPlayer, MyCustomPlayerAdapter>()` and expose a method that plays through it with `Commit(pool, stream, options)` — this reuses all the existing pooling, capacity, and pitch-variance logic without duplicating any of it.
 
-Pooled nodes are returned to the pool when they emit a signal named `finished`, so a custom node type must expose one (the built-in `AudioStreamPlayer` types all do); otherwise an error is logged and finished players aren't moved to the idle pool automatically.
+Pooled nodes are returned to the idle pool when they emit a signal named `finished`, so a custom node type must expose one (the built-in `AudioStreamPlayer` types all do); otherwise an error is logged and finished players aren't moved to the idle pool automatically (they can still be reclaimed lazily once the idle pool is empty).
 
 Implement adapters as `readonly struct`, not `class` — this lets the JIT devirtualize the interface calls in the generic pooling code instead of going through interface dispatch.
 
